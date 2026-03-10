@@ -1,0 +1,177 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ListedType {
+  LISTED
+  UNLISTED
+  UNKNOWN
+}
+
+enum RelationType {
+  PARENT
+  SUBSIDIARY
+  AFFILIATE
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+model Company {
+  id                 String             @id @default(cuid())
+  corporateNumber    String             @unique
+  name               String
+  domain             String?
+  websiteUrl         String?
+  postalCode         String?
+  prefecture         String?
+  address            String?
+  listedType         ListedType         @default(UNKNOWN)
+  establishedDate    DateTime?
+  revenue            BigInt?
+  employeeCount      Int?
+  industryLarge      String?
+  industryMedium     String?
+  industrySmall      String?
+  representativeName String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  contacts           CompanyContact[]
+  leadTarget         LeadTarget?
+  relationParents    CorporateRelation[] @relation("ChildCompany")
+  relationChildren   CorporateRelation[] @relation("ParentCompany")
+  updateLogs         UpdateLog[]
+  sources            CompanySource[]
+
+  @@index([employeeCount(sort: Desc), revenue(sort: Desc)])
+  @@index([name])
+  @@map("companies")
+}
+
+model CompanyContact {
+  id             String   @id @default(cuid())
+  companyId      String
+  phone          String?
+  email          String?
+  contactFormUrl String?
+  recruitPageUrl String?
+  sourceUrl      String?
+  sourceType     String?
+  lastVerifiedAt DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@map("company_contacts")
+}
+
+model CorporateRelation {
+  id              String       @id @default(cuid())
+  parentCompanyId String
+  childCompanyId  String
+  relationType    RelationType
+  ownershipRatio  Float?
+  confidenceScore Float?
+  sourceUrl       String?
+  sourceType      String?
+  discoveredAt    DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  parentCompany   Company      @relation("ParentCompany", fields: [parentCompanyId], references: [id], onDelete: Cascade)
+  childCompany    Company      @relation("ChildCompany", fields: [childCompanyId], references: [id], onDelete: Cascade)
+
+  @@index([parentCompanyId])
+  @@index([childCompanyId])
+  @@map("corporate_relations")
+}
+
+model LeadTarget {
+  id              String   @id @default(cuid())
+  companyId       String   @unique
+  isTarget        Boolean  @default(false)
+  isExcluded      Boolean  @default(false)
+  priorityRank    Int      @default(3)
+  ownerName       String?
+  status          String?
+  lastContactedAt DateTime?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("lead_targets")
+}
+
+model DataSource {
+  id            String         @id @default(cuid())
+  name          String
+  sourceType    String
+  baseUrl       String?
+  defaultWeight Float          @default(0.5)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  ingestionJobs IngestionJob[]
+  companyLinks  CompanySource[]
+
+  @@map("data_sources")
+}
+
+model IngestionJob {
+  id            String    @id @default(cuid())
+  sourceId      String
+  jobType       String
+  status        JobStatus @default(PENDING)
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  message       String?
+  lastFetchedAt DateTime?
+  lastChangedAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  source        DataSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@map("ingestion_jobs")
+}
+
+model UpdateLog {
+  id         String   @id @default(cuid())
+  companyId  String
+  jobType    String
+  status     String
+  message    String?
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime @default(now())
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+  @@map("update_logs")
+}
+
+model CompanySource {
+  id           String    @id @default(cuid())
+  companyId    String
+  sourceId     String
+  sourceUrl    String?
+  fetchedAt    DateTime?
+  confidence   Float?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  source       DataSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([sourceId])
+  @@map("company_sources")
+}
